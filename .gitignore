@@ -1,0 +1,14 @@
+# Données (re-téléchargeables depuis Kaggle)
+data/raw/*
+data/processed/*
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Python / Jupyter
+__pycache__/
+.ipynb_checkpoints/
+*.pyc
+
+# Secrets
+.env
+kaggle.json
