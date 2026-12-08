@@ -1,0 +1,10 @@
+{
+  "BRL": 1.0,
+  "EUR": 0.24467174467337016,
+  "USD": 0.29220851133024417,
+  "source": "Frankfurter (frankfurter.dev), taux de référence de la BCE",
+  "periode": [
+    "2017-09-01",
+    "2018-08-31"
+  ]
+}

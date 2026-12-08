@@ -77,6 +77,22 @@ elast = elast.loc[SEGMENTS].copy()
 base = base.loc[SEGMENTS].copy()
 elast["statut"] = [statut(b, h) for b, h in zip(elast["ic95_bas"], elast["ic95_haut"])]
 
+devises = lire_json("dashboard_devises.json") or {"BRL": 1.0}
+CODES = [c for c in ["BRL", "EUR", "USD"] if c in devises]
+if len(CODES) > 1:
+    DEVISE = st.sidebar.selectbox("Devise d'affichage des montants", CODES)
+    st.sidebar.caption("La devise ne change que l'affichage des montants. Les pourcentages et les conclusions "
+                       "restent identiques. Montants d'origine supposés en réaux brésiliens (BRL). "
+                       f"Taux : {devises.get('source', 'non précisé')}, moyenne mensuelle pondérée par le CA.")
+else:
+    DEVISE = "BRL"
+FACT = float(devises.get(DEVISE, 1.0))
+
+
+def montant(x):
+    return f"{x * FACT:,.0f} {DEVISE}".replace(",", " ")
+
+
 plan4 = lire_csv("plan_prix_par_segment.csv", index_col="segment")
 frontiere = lire_csv("frontiere_ca_volume.csv")
 sim_ab = lire_csv("simulation_ab.csv")
@@ -146,7 +162,7 @@ with onglets[0]:
     g_c, v_c, gains, vols, _ = simuler(x_rob, "prudent")
 
     c1, c2, c3, c4 = st.columns(4)
-    c1.metric("CA de référence (12 mois)", f"{R_REF:,.0f}".replace(",", " "))
+    c1.metric("CA de référence (12 mois)", montant(R_REF))
     c2.metric("Part du CA où l'élasticité est mesurée", pct(PART_PERIMETRE, signe=False))
     c3.metric("Gain du plan robuste (±15 %)", pct(g_c),
               help="Estimation centrale, périmètre prudent, élasticité constante par segment.")
@@ -210,8 +226,8 @@ with onglets[1]:
     st.plotly_chart(fig)
 
     tab = d[["elasticite", "ic95_bas", "ic95_haut", "statut", "observations", "produits"]].copy()
-    tab["CA de référence"] = base["R0"].reindex(tab.index).round(0)
-    tab.columns = ["Élasticité", "IC bas", "IC haut", "Statut", "Observations", "Produits", "CA de référence"]
+    tab["CA de référence"] = (base["R0"].reindex(tab.index) * FACT).round(0)
+    tab.columns = ["Élasticité", "IC bas", "IC haut", "Statut", "Observations", "Produits", f"CA de référence ({DEVISE})"]
     st.dataframe(tab.round(3))
 
 # ---------------------------------------------------------------- Simulateur
@@ -253,11 +269,12 @@ with onglets[2]:
     gain_c, vol_c, gains, vols, delta_ca_seg = simuler(x_plan, perimetre)
     hors_plage = int((x_plan.abs() > 0.15 + 1e-9).sum())
 
-    m1, m2, m3, m4 = st.columns(4)
+    m1, m2, m3, m4, m5 = st.columns(5)
     m1.metric("Gain de CA (estimation centrale)", pct(gain_c))
     m2.metric("Variation de volume (centrale)", pct(vol_c))
     m3.metric("Probabilité de gain de CA > 0", pct(float((gains > 0).mean()), signe=False))
     m4.metric(f"Probabilité de respecter -{tolerance:.0%} de volume", pct(float((vols >= -tolerance).mean()), signe=False))
+    m5.metric(f"Gain de CA en montant ({DEVISE})", montant(gain_c * R_REF))
     st.write(f"Intervalle 5e-95e percentile du gain de CA : **{pct(np.percentile(gains, 5))}** à "
              f"**{pct(np.percentile(gains, 95))}** | probabilité d'atteindre +10 % : "
              f"**{pct(float((gains >= 0.10).mean()), signe=False)}**")
@@ -276,7 +293,7 @@ with onglets[2]:
 
     detail = pd.DataFrame({"Variation de prix": (x_plan * 100).round(1),
                            "Élasticité": elast["elasticite"].round(2),
-                           "Gain de CA du segment (centrale)": delta_ca_seg.round(0)})
+                           f"Gain de CA du segment (centrale, {DEVISE})": (delta_ca_seg * FACT).round(0)})
     st.dataframe(detail[detail["Variation de prix"] != 0])
 
 # ---------------------------------------------------------------- Frontière
@@ -369,7 +386,10 @@ with onglets[6]:
         "**Modèle d'élasticité :** régression log-log avec effets fixes produit et mois, estimée sur un panel produit × mois, "
         "erreurs-types regroupées par produit. Chaque segment est une catégorie de produit.\n\n"
         "**Optimisation :** `scipy.optimize` sous contrainte de volume et de bornes de prix.\n\n"
-        "**Hypothèses du simulateur :** élasticité constante par segment, segments indépendants, base de référence de 12 mois."
+        "**Hypothèses du simulateur :** élasticité constante par segment, segments indépendants, base de référence de 12 mois.\n\n"
+        "**Devises :** les montants d'origine sont supposés en réaux brésiliens. La conversion en euros ou en dollars utilise "
+        "les taux de référence de la BCE via l'API Frankfurter (frankfurter.dev), en moyenne mensuelle pondérée par le CA. "
+        "Elle ne change que l'affichage : aucun pourcentage ni aucune conclusion n'en dépend."
     )
     st.markdown("**Limites principales :**")
     st.markdown(
@@ -387,5 +407,6 @@ with onglets[6]:
         f"[03 Élasticité]({DEPOT}/blob/main/notebooks/03_modele_elasticite.ipynb) · "
         f"[04 Optimisation]({DEPOT}/blob/main/notebooks/04_optimisation_prix.ipynb) · "
         f"[05 XGBoost et fret]({DEPOT}/blob/main/notebooks/05_xgboost_fret.ipynb) · "
-        f"[06 Dashboard]({DEPOT}/blob/main/notebooks/06_dashboard_streamlit.ipynb)"
+        f"[06 Dashboard]({DEPOT}/blob/main/notebooks/06_dashboard_streamlit.ipynb) · "
+        f"[07 Taux de change et README]({DEPOT}/blob/main/notebooks/07_finalisation.ipynb)"
     )
